@@ -1,0 +1,1032 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sistema de Conferência de Objetos</title>
+    <!-- Carrega o Tailwind CSS --><script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Define a fonte Inter (padrão do Tailwind) */
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f7f7f7;
+        }
+        /* Estilo para a barra de rolagem para torná-la mais discreta */
+        textarea::-webkit-scrollbar, ul::-webkit-scrollbar {
+            width: 8px;
+        }
+        textarea::-webkit-scrollbar-thumb, ul::-webkit-scrollbar-thumb {
+            background-color: #cbd5e1; /* Cor de cinza claro */
+            border-radius: 4px;
+        }
+        /* Estilo para detalhes abertos no histórico */
+        details[open] summary {
+            border-bottom: 1px solid #e5e7eb;
+            padding-bottom: 8px;
+            margin-bottom: 8px;
+        }
+        /* Estilo para o modal (escondido por padrão) */
+        #confirmationModal {
+            transition: opacity 0.3s ease, visibility 0.3s ease;
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+
+    <div class="max-w-7xl mx-auto">
+        
+        <!-- VISUALIZAÇÃO PRINCIPAL (CONFERÊNCIA) -->
+        <div id="mainAppView">
+            
+            <header class="mb-6 pb-4 border-b border-gray-300">
+                <h1 class="text-3xl font-bold text-gray-800">Conferência de LOEC</h1>
+                <p class="text-gray-600 mb-2">Cole a lista, confira os códigos válidos e escaneie os objetos.</p>
+                <p class="font-bold text-red-600">Sistema não oficial, serve apenas para auxiliar. Favor utilizar os sistemas disponibilizados pela empresa.</p>
+            </header>
+    
+            <!-- Resumo de Métricas -->
+            <div id="summaryMetrics" class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+                <!-- Total de Objetos --><div class="bg-blue-50 p-4 rounded-lg shadow-md border-l-4 border-blue-500">
+                    <p class="text-sm text-blue-700 font-medium">Total de Objetos</p>
+                    <p id="metricTotal" class="text-2xl font-bold text-blue-900">0</p>
+                </div>
+                <!-- Conferidos --><div class="bg-green-50 p-4 rounded-lg shadow-md border-l-4 border-green-500">
+                    <p class="text-sm text-green-700 font-medium">Conferidos</p>
+                    <p id="metricChecked" class="text-2xl font-bold text-green-900">0</p>
+                </div>
+                <!-- Faltantes (A Conferir) --><div class="bg-yellow-50 p-4 rounded-lg shadow-md border-l-4 border-yellow-500">
+                    <p class="text-sm text-yellow-700 font-medium">Faltantes (A Conferir)</p>
+                    <p id="metricMissing" class="text-2xl font-bold text-yellow-900">0</p>
+                </div>
+                <!-- Sobra (Códigos Não Listados) --><div class="bg-red-50 p-4 rounded-lg shadow-md border-l-4 border-red-500">
+                    <p class="text-sm text-red-700 font-medium">Sobra (Não Listados)</p>
+                    <p id="metricSpurious" class="text-2xl font-bold text-red-900">0</p>
+                </div>
+            </div>
+    
+            <!-- Painel de Controle SIMPLIFICADO (Distrito, Salvar e Consultar) -->
+            <!-- Usando grid de 5 colunas no lg para garantir que os botões não quebrem a linha -->
+            <div class="bg-gray-100 p-4 rounded-lg shadow-inner mb-6 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4 items-end">
+                
+                <!-- Input: Distrito (Ocupa 3 colunas no lg para dar espaço aos botões) -->
+                <div class="lg:col-span-3"> 
+                    <label for="distritoInput" class="text-sm text-gray-700 font-semibold mb-1 block">Distrito (Ex: 601A):</label>
+                    <input type="text" id="distritoInput"
+                           class="w-full p-2 border border-gray-300 rounded-md focus:ring-blue-500 focus:border-blue-500 transition duration-150 ease-in-out text-sm uppercase"
+                           placeholder="Insira o código">
+                </div>
+            
+                <!-- Botões Salvar e Histórico (Ocupam 2 colunas no lg e ficam juntos) -->
+                <div class="flex gap-4 w-full md:col-span-2 lg:col-span-2">
+                    <button onclick="promptSaveConfirmation()" id="saveButton" disabled
+                            class="flex-grow px-4 py-2 bg-indigo-500 hover:bg-indigo-600 text-white font-bold rounded-lg transition duration-150 shadow-md disabled:bg-indigo-300 disabled:cursor-not-allowed text-base whitespace-nowrap">
+                        Salvar Conferência
+                    </button>
+                    <button onclick="toggleView('history')" id="historyButton"
+                            class="flex-grow px-4 py-2 bg-gray-300 hover:bg-gray-400 text-gray-800 font-bold rounded-lg transition duration-150 shadow-md text-base whitespace-nowrap">
+                        Histórico
+                    </button>
+                </div>
+            </div>
+            
+            <!-- Container principal com layout de 3 colunas (responsivo) -->
+            <div id="main-grid" class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+    
+                <!-- Coluna 1: Área de Colagem --><div class="bg-white p-5 rounded-lg shadow-xl border border-blue-100 h-96 flex flex-col">
+                    <h2 class="text-xl font-semibold mb-3 text-blue-600">1. Área de Colagem</h2>
+                    <label for="pasteArea" class="text-sm text-gray-500 mb-2">Cole aqui a lista de objetos (incluindo rastreio e endereços):</label>
+                    <textarea id="pasteArea"
+                              class="flex-grow w-full p-3 border border-gray-300 rounded-md focus:ring-blue-500 focus:border-blue-500 transition duration-150 ease-in-out resize-none text-sm"
+                              placeholder="Cole o texto aqui... (Ex: AB123456789XY, Endereço...)"
+                              oninput="processList()">
+                    </textarea>
+                    <button onclick="processList()" id="processButton" class="mt-4 bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-4 rounded-lg transition duration-150 shadow-md">
+                        Processar Lista
+                    </button>
+                </div>
+    
+                <!-- Coluna 2: Lista Processada de Códigos --><div class="bg-white p-5 rounded-lg shadow-xl border border-green-100 h-96 flex flex-col">
+                    <h2 class="text-xl font-semibold mb-3 text-green-600">Lista de Objetos da LOEC</h2>
+                    <div class="text-sm text-gray-500 mb-2 flex justify-between">
+                        <span>Padrão: 2 letras, 9 números, 2 letras.</span>
+                        <span class="font-bold hidden" id="checkedCount"></span>
+                    </div>
+                    <ul id="processedList" class="flex-grow p-3 border border-gray-300 rounded-md overflow-y-auto bg-gray-50 text-sm">
+                        <!-- Códigos de rastreamento serão injetados aqui --><li class="text-gray-400 italic">Cole e processe o texto na coluna ao lado para gerar a lista.</li>
+                    </ul>
+                </div>
+    
+                <!-- Coluna 3: Conferência com Leitor Óptico --><div class="bg-white p-5 rounded-lg shadow-xl border border-red-100 h-96 flex flex-col">
+                    <h2 class="text-xl font-semibold mb-3 text-red-600">3. Conferência (Scanner)</h2>
+                    <label for="scannerInput" class="text-sm text-gray-500 mb-2">Passe o leitor óptico:</label>
+                    <input type="text" id="scannerInput"
+                           class="w-full p-3 text-lg border-2 border-red-300 rounded-md focus:ring-red-500 focus:border-red-500 transition duration-150 ease-in-out font-mono uppercase"
+                           placeholder="AB123456789XY"
+                           autocomplete="off">
+    
+                    <!-- Área de Status --><div id="statusMessageContainer" class="mt-4 p-3 rounded-lg text-center font-bold transition-all duration-300 transform scale-100 min-h-[50px] flex items-center justify-center">
+                        <span class="text-gray-500 text-sm">Aguardando leitura...</span>
+                    </div>
+    
+                    <div class="mt-auto pt-4 border-t border-gray-200">
+                        <button onclick="resetApp()" class="w-full bg-gray-200 hover:bg-gray-300 text-gray-800 font-bold py-2 px-4 rounded-lg transition duration-150 shadow-md">
+                            Limpar e Recomeçar
+                        </button>
+                    </div>
+                </div>
+    
+            </div>
+    
+            <!-- Seção de Resultados (Faltantes e Sobra) --><div id="resultLists" class="mt-8 grid grid-cols-1 md:grid-cols-2 gap-6">
+                
+                <!-- Lista de Objetos Faltantes --><div class="bg-white p-5 rounded-lg shadow-xl border border-yellow-100 min-h-[250px] flex flex-col">
+                    <h2 class="text-xl font-semibold mb-3 text-yellow-600">Faltantes (Não Conferidos)</h2>
+                    <ul id="missingList" class="flex-grow p-3 border border-gray-300 rounded-md overflow-y-auto bg-yellow-50 text-sm font-mono">
+                        <li class="text-gray-600 italic">Nenhum item faltante.</li>
+                    </ul>
+                </div>
+    
+                <!-- Lista de Sobra (Códigos Espúrios) --><div class="bg-white p-5 rounded-lg shadow-xl border border-red-100 min-h-[250px] flex flex-col">
+                    <h2 class="text-xl font-semibold mb-3 text-red-600">Sobra (Códigos Não Listados)</h2>
+                    <ul id="spuriousList" class="flex-grow p-3 border border-gray-300 rounded-md overflow-y-auto bg-red-50 text-sm font-mono">
+                        <li class="text-gray-600 italic">Nenhum código lido que não estava na lista.</li>
+                    </ul>
+                </div>
+    
+            </div>
+        </div>
+
+        <!-- VISUALIZAÇÃO DE HISTÓRICO (INICIALMENTE ESCONDIDA) -->
+        <div id="historyView" class="hidden">
+            <header class="mb-6 pb-4 border-b border-gray-300 flex justify-between items-center flex-wrap">
+                <h1 class="text-3xl font-bold text-gray-800 mb-2 sm:mb-0">Histórico de Conferências</h1>
+                <div class="flex space-x-3 flex-wrap justify-end">
+                     <!-- Input de arquivo para Restauração (escondido) -->
+                     <input type="file" id="restoreFileInput" accept=".json" class="hidden" onchange="handleRestoreFile(event)">
+                     
+                     <!-- Botão de Restauração -->
+                     <button onclick="document.getElementById('restoreFileInput').click()"
+                             class="px-4 py-2 bg-yellow-500 hover:bg-yellow-600 text-white font-bold rounded-lg transition duration-150 shadow-md whitespace-nowrap">
+                         Restaurar Backup
+                     </button>
+                     
+                     <!-- Botão de Backup -->
+                     <button onclick="backupConferences()" id="backupButton" disabled
+                             class="px-4 py-2 bg-green-500 hover:bg-green-600 text-white font-bold rounded-lg transition duration-150 shadow-md disabled:bg-green-300 whitespace-nowrap">
+                         Fazer Backup
+                     </button>
+                     
+                     <!-- Botão Voltar -->
+                     <button onclick="toggleView('main')" class="px-4 py-2 bg-blue-500 hover:bg-blue-600 text-white font-bold rounded-lg transition duration-150 shadow-md whitespace-nowrap">
+                         ← Voltar
+                     </button>
+                </div>
+            </header>
+            
+            <div id="historyListContainer" class="space-y-4">
+                <!-- Status de Backup/Restauração -->
+                <div id="backupStatus" class="p-4 rounded-lg text-center font-bold hidden"></div>
+
+                <div class="text-center p-8 bg-white rounded-lg shadow-lg" id="loadingHistoryContainer">
+                    <p id="loadingHistory" class="text-lg text-gray-600 font-semibold">Carregando histórico...</p>
+                </div>
+                <!-- Cards de histórico serão injetados aqui -->
+            </div>
+        </div>
+
+        <!-- MODAL DE CONFIRMAÇÃO (NOVO COMPONENTE) -->
+        <div id="confirmationModal" class="fixed inset-0 bg-gray-900 bg-opacity-75 flex items-center justify-center z-50 opacity-0 invisible" aria-modal="true" role="dialog">
+            <div class="bg-white rounded-xl shadow-2xl w-full max-w-lg p-6 transform transition-all duration-300 scale-95">
+                <h3 class="text-2xl font-bold text-indigo-700 mb-4 border-b pb-2">Confirmação de Salvamento</h3>
+                <p class="text-gray-600 mb-4">Por favor, insira o nome do **Conferente** e do **Responsável pela Entrega** para finalizar o registro da conferência do Distrito <span id="modalDistritoDisplay" class="font-extrabold text-indigo-600"></span>.</p>
+
+                <!-- Campo Conferente -->
+                <div class="mb-4">
+                    <label for="conferenteInputModal" class="text-sm text-gray-700 font-semibold mb-1 block">Conferente:</label>
+                    <input type="text" id="conferenteInputModal"
+                           class="w-full p-2 border border-gray-300 rounded-md focus:ring-blue-500 focus:border-blue-500 transition duration-150 ease-in-out text-base"
+                           placeholder="Nome do Conferente"
+                           required>
+                </div>
+
+                <!-- Campo Responsável pela Entrega -->
+                <div class="mb-6">
+                    <label for="responsavelInputModal" class="text-sm text-gray-700 font-semibold mb-1 block">Responsável pela Entrega:</label>
+                    <input type="text" id="responsavelInputModal"
+                           class="w-full p-2 border border-gray-300 rounded-md focus:ring-blue-500 focus:border-blue-500 transition duration-150 ease-in-out text-base"
+                           placeholder="Nome do Responsável"
+                           required>
+                </div>
+
+                <!-- Botões de Ação do Modal -->
+                <div class="flex justify-end space-x-3">
+                    <button onclick="hideModal()"
+                            class="px-4 py-2 bg-gray-300 hover:bg-gray-400 text-gray-800 font-bold rounded-lg transition duration-150 shadow-md">
+                        Cancelar
+                    </button>
+                    <button onclick="saveConference()" id="confirmSaveButton"
+                            class="px-4 py-2 bg-indigo-500 hover:bg-indigo-600 text-white font-bold rounded-lg transition duration-150 shadow-md disabled:bg-indigo-300 disabled:cursor-not-allowed">
+                        Confirmar e Salvar
+                    </button>
+                </div>
+            </div>
+        </div>
+
+
+        <!-- Footer com a assinatura --><footer class="mt-12 pt-4 border-t border-gray-300 text-center text-sm text-gray-500">
+            Desenvolvido por: Marcílio de Sousa Melo
+        </footer>
+    </div>
+
+    <!-- Script de Inicialização do Firebase e Lógica da Aplicação -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, setPersistence, browserLocalPersistence } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, addDoc, doc, setLogLevel, getDocs, query, deleteDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Variáveis globais do Firebase
+        let app;
+        let db;
+        let auth;
+        let userId = 'anonimo';
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+
+        // Variáveis da Aplicação
+        let trackingCodes = [];
+        let spuriousCodes = [];
+        // NOVO: Armazenará os dados de histórico carregados (não excluídos)
+        let currentHistoryData = []; 
+        const trackingRegex = /([A-Z]{2}\d{9}[A-Z]{2})/; // Padrão: 2L9N2L (Captura o código)
+
+        const $ = (id) => document.getElementById(id);
+
+        const pasteArea = $('pasteArea');
+        const processedList = $('processedList');
+        const scannerInput = $('scannerInput');
+        const statusMessageContainer = $('statusMessageContainer');
+        const distritoInput = $('distritoInput');
+        const saveButton = $('saveButton');
+        
+        // Elementos do Modal
+        const confirmationModal = $('confirmationModal');
+        const conferenteInputModal = $('conferenteInputModal');
+        const responsavelInputModal = $('responsavelInputModal');
+        const confirmSaveButton = $('confirmSaveButton');
+        const modalDistritoDisplay = $('modalDistritoDisplay');
+
+        // Elementos de Visualização e Histórico
+        const mainAppView = $('mainAppView');
+        const historyView = $('historyView');
+        const historyListContainer = $('historyListContainer');
+        const loadingHistoryContainer = $('loadingHistoryContainer');
+
+        // Elementos de Backup/Restauração
+        const backupStatus = $('backupStatus');
+        const backupButton = $('backupButton');
+        const restoreFileInput = $('restoreFileInput');
+        
+        // Elementos de Métrica
+        const metricTotal = $('metricTotal');
+        const metricChecked = $('metricChecked');
+        const metricMissing = $('metricMissing');
+        const metricSpurious = $('metricSpurious');
+
+        const missingList = $('missingList');
+        const spuriousList = $('spuriousList');
+        
+        setLogLevel('debug'); // Ativa logs de debug para o Firebase
+
+        /**
+         * Inicializa o Firebase e realiza a autenticação.
+         */
+        async function initializeFirebase() {
+            try {
+                const firebaseConfig = JSON.parse(__firebase_config);
+                app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+                
+                await setPersistence(auth, browserLocalPersistence);
+
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+
+                userId = auth.currentUser?.uid || crypto.randomUUID();
+                console.log(`Firebase inicializado. Usuário ID: ${userId}`);
+
+            } catch (error) {
+                console.error("Erro ao inicializar Firebase ou autenticar:", error);
+                // Exibir erro de forma não instrusiva
+                displayStatus('Erro de Conexão com o Banco de Dados.', 'bg-red-700 text-white shadow-lg');
+            }
+        }
+
+        // --- LÓGICA DO MODAL DE CONFIRMAÇÃO ---
+        
+        /**
+         * Exibe o modal e preenche o distrito.
+         */
+        window.promptSaveConfirmation = function() {
+            // Garante que o botão Salvar está ativo e o Distrito preenchido
+            if (saveButton.disabled || distritoInput.value.trim().length === 0) return;
+
+            const distrito = distritoInput.value.trim().toUpperCase();
+            modalDistritoDisplay.textContent = distrito;
+            
+            // Exibir o modal
+            confirmationModal.classList.remove('invisible', 'opacity-0');
+            confirmationModal.classList.add('visible', 'opacity-100');
+
+            // Focar no primeiro campo
+            conferenteInputModal.focus();
+            
+            // Habilitar/Desabilitar o botão de confirmação com base nos inputs do modal
+            checkModalInputs();
+            conferenteInputModal.addEventListener('input', checkModalInputs);
+            responsavelInputModal.addEventListener('input', checkModalInputs);
+        }
+
+        /**
+         * Esconde o modal.
+         */
+        window.hideModal = function() {
+            confirmationModal.classList.remove('visible', 'opacity-100');
+            confirmationModal.classList.add('invisible', 'opacity-0');
+            // Remove listeners para evitar chamadas duplicadas
+            conferenteInputModal.removeEventListener('input', checkModalInputs);
+            responsavelInputModal.removeEventListener('input', checkModalInputs);
+            scannerInput.focus(); // Volta o foco para o scanner
+        }
+        
+        /**
+         * Verifica se os campos do modal estão preenchidos para habilitar o botão de confirmação.
+         */
+        function checkModalInputs() {
+            const conferente = conferenteInputModal.value.trim();
+            const responsavel = responsavelInputModal.value.trim();
+            
+            // Habilita o botão se ambos estiverem preenchidos
+            confirmSaveButton.disabled = !(conferente.length > 0 && responsavel.length > 0);
+        }
+
+        // --- LÓGICA DE VISUALIZAÇÃO E CONTROLE ---
+
+        /**
+         * Alterna entre a visualização principal e a visualização do histórico.
+         * @param {('main'|'history')} view
+         */
+        window.toggleView = async function(view) {
+            if (view === 'history') {
+                mainAppView.classList.add('hidden');
+                historyView.classList.remove('hidden');
+                await loadHistory();
+            } else {
+                historyView.classList.add('hidden');
+                mainAppView.classList.remove('hidden');
+                scannerInput.focus();
+            }
+        }
+        
+        /**
+         * Habilita/Desabilita o botão de salvar
+         * O botão é ativado se houver códigos E se o campo Distrito estiver preenchido.
+         */
+        function toggleSaveButton() {
+            const hasCodes = trackingCodes.length > 0;
+            const isDistritoEntered = distritoInput.value.trim().length > 0;
+            
+            // O botão de salvar só é ativado se houver códigos processados E o distrito preenchido
+            saveButton.disabled = !(hasCodes && isDistritoEntered);
+        }
+
+        distritoInput.addEventListener('input', toggleSaveButton);
+
+        /**
+         * 1. Extrai, valida e renderiza os códigos.
+         */
+        window.processList = function() { // Exposto para ser chamado pelo HTML
+            const rawText = pasteArea.value.toUpperCase();
+            const lines = rawText.split('\n').map(line => line.trim()).filter(line => line.length > 0);
+
+            // 1. Constrói um mapa temporário de novos códigos e seus detalhes (do texto colado)
+            const inputCodesMap = new Map();
+            lines.forEach(line => {
+                const match = line.match(trackingRegex); 
+                
+                if (match) {
+                    const code = match[1];
+                    let details = line.replace(code, '').trim();
+                    
+                    if (details === '') {
+                        details = "(Sem Detalhes Adicionais)";
+                    } else if (details.length > 80) {
+                        details = details.substring(0, 80) + '...'; 
+                    }
+                    
+                    if (!inputCodesMap.has(code)) {
+                        inputCodesMap.set(code, { code: code, details: details });
+                    }
+                }
+            });
+
+            const newTrackingCodes = [];
+            
+            // 2. Mescla com o estado antigo para manter o status 'checked'
+            inputCodesMap.forEach((newCodeItem, code) => {
+                const existingItem = trackingCodes.find(item => item.code === code);
+                
+                newTrackingCodes.push({
+                    code: code,
+                    checked: existingItem ? existingItem.checked : false, 
+                    details: newCodeItem.details                          
+                });
+            });
+            
+            trackingCodes = newTrackingCodes;
+            trackingCodes.sort((a, b) => a.code.localeCompare(b.code));
+
+            spuriousCodes = [];
+            
+            renderCodeList();
+            renderResultLists();
+            updateMetrics();
+            toggleSaveButton(); // Verifica se pode salvar após processar
+            scannerInput.focus();
+        }
+
+        /**
+         * 3. Salva a conferência no Firestore. (Chamado APÓS A CONFIRMAÇÃO NO MODAL)
+         */
+        window.saveConference = async function() {
+            // 1. Captura os dados do modal
+            const conferente = conferenteInputModal.value.trim();
+            const responsavel = responsavelInputModal.value.trim();
+            const distrito = distritoInput.value.trim().toUpperCase();
+
+            // 2. Validação final (caso o botão não tenha sido desabilitado corretamente, ou chamada direta)
+            if (!distrito || !conferente || !responsavel || trackingCodes.length === 0) {
+                displayStatus('ERRO: Preencha todos os campos do modal e processe a lista.', 'bg-red-500 text-white shadow-lg');
+                return;
+            }
+
+            // 3. Desabilita o botão do modal e esconde o modal
+            confirmSaveButton.disabled = true;
+            confirmSaveButton.textContent = 'Salvando...';
+            hideModal(); // Esconde o modal imediatamente
+            
+            // 4. Temporariamente desabilita o botão principal de salvar
+            saveButton.disabled = true;
+            saveButton.textContent = 'Salvando...';
+
+            const total = trackingCodes.length;
+            const checkedItems = trackingCodes.filter(item => item.checked);
+            const missingItems = trackingCodes.filter(item => !item.checked);
+
+            // Construção do objeto de dados
+            const conferenceData = {
+                distrito: distrito,
+                conferente: conferente,         
+                responsavelEntrega: responsavel, 
+                dataConferencia: new Date().toISOString(),
+                userId: userId,
+                // Resumo para fácil consulta
+                resumo: {
+                    totalObjetos: total,
+                    conferidos: checkedItems.length,
+                    faltantes: missingItems.length,
+                    sobra: spuriousCodes.length
+                },
+                // Listas detalhadas para auditoria
+                listas: {
+                    faltantes: missingItems.map(item => ({ code: item.code, details: item.details })),
+                    sobra: spuriousCodes
+                },
+            };
+
+            try {
+                // Salva no Firestore na coleção pública
+                const conferencesCol = collection(db, `/artifacts/${appId}/public/data/conferences`);
+                await addDoc(conferencesCol, conferenceData);
+                
+                displayStatus(`Conferência do Distrito ${distrito} SALVA com sucesso!`, 'bg-indigo-600 text-white shadow-xl');
+                
+            } catch (error) {
+                console.error("Erro ao salvar conferência:", error);
+                displayStatus('ERRO ao salvar no banco de dados. Verifique o console.', 'bg-red-700 text-white shadow-lg');
+            } finally {
+                // 5. Restaura o estado da UI
+                confirmSaveButton.disabled = false;
+                confirmSaveButton.textContent = 'Confirmar e Salvar';
+                saveButton.textContent = 'Salvar Conferência';
+                toggleSaveButton();
+                
+                // Limpa os campos do modal para a próxima conferência
+                conferenteInputModal.value = '';
+                responsavelInputModal.value = '';
+            }
+        }
+        
+        /**
+         * Carrega e renderiza o histórico de conferências salvas, excluindo itens mais antigos que 60 dias.
+         */
+        async function loadHistory() {
+            if (!db) {
+                historyListContainer.innerHTML = '<p class="text-red-500 text-center p-4">Erro: Banco de dados não inicializado.</p>';
+                return;
+            }
+
+            historyListContainer.innerHTML = '';
+            loadingHistoryContainer.classList.remove('hidden');
+            backupStatus.classList.add('hidden'); // Oculta status de backup/restauração ao carregar
+
+            try {
+                // Define a data de corte (60 dias atrás)
+                const cutoffDate = new Date();
+                cutoffDate.setDate(cutoffDate.getDate() - 60);
+                console.log(`Data de corte para exclusão (60 dias atrás): ${cutoffDate.toISOString()}`);
+                
+                const conferencesCol = collection(db, `/artifacts/${appId}/public/data/conferences`);
+                // Não usamos orderBy no query, mas o filtro será feito no lado do cliente
+                const q = query(conferencesCol); 
+                
+                const querySnapshot = await getDocs(q);
+                let conferences = [];
+                let deletionPromises = [];
+                
+                querySnapshot.forEach((document) => {
+                    const data = document.data();
+                    // Garante que dataConferencia é tratada como string ISO e convertida para Date
+                    const conferenceDate = new Date(data.dataConferencia); 
+                    
+                    if (conferenceDate < cutoffDate) {
+                        // Documento é mais antigo que 60 dias, agendar exclusão
+                        const docRef = doc(db, `/artifacts/${appId}/public/data/conferences`, document.id);
+                        deletionPromises.push(
+                            deleteDoc(docRef)
+                                .then(() => console.log(`[DELETED] Conferência antiga excluída (60 dias+): ${document.id}`))
+                                .catch(e => console.error(`[ERROR] Falha ao excluir a conferência ${document.id}:`, e))
+                        );
+                    } else {
+                        // Documento é recente, adiciona para visualização
+                        conferences.push({ id: document.id, ...data });
+                    }
+                });
+                
+                // Espera todas as exclusões terminarem antes de continuar
+                await Promise.all(deletionPromises);
+                console.log(`Exclusão de ${deletionPromises.length} conferências antigas concluída.`);
+
+                // Ordena in-memory pela data da conferência (mais recente primeiro)
+                conferences.sort((a, b) => new Date(b.dataConferencia) - new Date(a.dataConferencia));
+
+                // Armazena os dados atuais para o backup
+                currentHistoryData = conferences; 
+
+                loadingHistoryContainer.classList.add('hidden');
+                // Habilita/desabilita o botão de backup
+                backupButton.disabled = currentHistoryData.length === 0;
+
+
+                if (conferences.length === 0) {
+                    historyListContainer.innerHTML = `
+                        <div class="text-center p-8 bg-white rounded-lg shadow-lg border border-gray-200">
+                            <p class="text-lg text-gray-600 font-semibold">Nenhuma conferência encontrada.</p>
+                            <p class="text-sm text-gray-500 mt-1">Salve uma conferência na tela principal para vê-la aqui.</p>
+                        </div>`;
+                    return;
+                }
+
+                // Renderização dos cards de histórico
+                conferences.forEach(conference => {
+                    const dateObj = new Date(conference.dataConferencia);
+                    const formattedDate = dateObj.toLocaleDateString('pt-BR', { dateStyle: 'short' }) + ' ' + dateObj.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+
+                    const card = document.createElement('div');
+                    card.classList.add('bg-white', 'p-5', 'rounded-lg', 'shadow-xl', 'border', 'border-gray-200');
+                    card.innerHTML = `
+                        <div class="flex justify-between items-start mb-3 border-b pb-2">
+                            <div>
+                                <h3 class="text-2xl font-bold text-indigo-700">Distrito: ${conference.distrito || 'N/A'}</h3>
+                                <p class="text-xs text-gray-500 mt-1">
+                                    <span class="font-semibold">Conferente:</span> ${conference.conferente || 'N/A'} 
+                                    <span class="ml-2 font-semibold">Responsável:</span> ${conference.responsavelEntrega || 'N/A'}
+                                </p>
+                                <p class="text-xs text-gray-500 mt-1">
+                                    <span class="font-semibold">ID Usuário:</span> ${conference.userId}
+                                </p>
+                            </div>
+                            <span class="text-sm text-gray-500 font-medium text-right">
+                                ${formattedDate}
+                            </span>
+                        </div>
+                        
+                        <div class="grid grid-cols-2 md:grid-cols-4 gap-4 text-center mb-4">
+                            <div class="bg-blue-50 p-2 rounded-md">
+                                <p class="text-xs text-blue-700 font-medium">Total</p>
+                                <p class="text-xl font-bold text-blue-900">${conference.resumo.totalObjetos}</p>
+                            </div>
+                            <div class="bg-green-50 p-2 rounded-md">
+                                <p class="text-xs text-green-700 font-medium">Conferidos</p>
+                                <p class="text-xl font-bold text-green-900">${conference.resumo.conferidos}</p>
+                            </div>
+                            <div class="bg-yellow-50 p-2 rounded-md">
+                                <p class="text-xs text-yellow-700 font-medium">Faltantes</p>
+                                <p class="text-xl font-bold text-yellow-900">${conference.resumo.faltantes}</p>
+                            </div>
+                            <div class="bg-red-50 p-2 rounded-md">
+                                <p class="text-xs text-red-700 font-medium">Sobra</p>
+                                <p class="text-xl font-bold text-red-900">${conference.resumo.sobra}</p>
+                            </div>
+                        </div>
+
+                        <div class="mt-4 pt-4 border-t border-gray-100">
+                            <details>
+                                <summary class="text-indigo-600 font-semibold cursor-pointer hover:text-indigo-800 transition">Ver Detalhes (Faltantes / Sobra)</summary>
+                                <div class="mt-3 p-3 bg-gray-50 rounded-md grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
+                                    <!-- Faltantes -->
+                                    <div>
+                                        <h4 class="font-bold text-yellow-700 mb-1">Itens Faltantes (${conference.resumo.faltantes}):</h4>
+                                        ${conference.listas.faltantes.length > 0 
+                                            ? `<ul class="list-disc list-inside space-y-1 text-gray-700 max-h-40 overflow-y-auto">
+                                                ${conference.listas.faltantes.map(item => `<li><span class="font-mono font-bold">${item.code}</span> - ${item.details}</li>`).join('')}
+                                               </ul>`
+                                            : `<p class="italic text-gray-500">Nenhum item faltante registrado.</p>`}
+                                    </div>
+                                    <!-- Sobra -->
+                                    <div>
+                                        <h4 class="font-bold text-red-700 mb-1">Códigos de Sobra (${conference.resumo.sobra}):</h4>
+                                        ${conference.listas.sobra.length > 0 
+                                            ? `<ul class="list-disc list-inside space-y-1 text-gray-700 max-h-40 overflow-y-auto">
+                                                ${conference.listas.sobra.map(code => `<li class="font-mono font-bold">${code}</li>`).join('')}
+                                               </ul>`
+                                            : `<p class="italic text-gray-500">Nenhum código de sobra registrado.</p>`}
+                                    </div>
+                                </div>
+                            </details>
+                        </div>
+                        <p class="text-xs text-right text-gray-400 mt-2">ID da Conferência: ${conference.id}</p>
+                    `;
+                    historyListContainer.appendChild(card);
+                });
+
+
+            } catch (error) {
+                loadingHistoryContainer.classList.add('hidden');
+                console.error("Erro ao carregar o histórico:", error);
+                historyListContainer.innerHTML = `<p class="text-red-500 text-center p-4">Falha ao carregar o histórico: ${error.message}</p>`;
+            }
+        }
+        
+        /**
+         * Função auxiliar para exibir status no histórico.
+         */
+        function displayBackupStatus(message, classes) {
+            backupStatus.className = 'p-4 rounded-lg text-center font-bold transition-all duration-300';
+            backupStatus.classList.add(...classes.split(' '));
+            backupStatus.textContent = message;
+            backupStatus.classList.remove('hidden');
+
+            clearTimeout(window.backupStatusTimeout);
+            window.backupStatusTimeout = setTimeout(() => backupStatus.classList.add('hidden'), 5000);
+        }
+
+        /**
+         * Faz o download de um arquivo JSON de backup das conferências carregadas.
+         */
+        window.backupConferences = function() {
+            if (currentHistoryData.length === 0) {
+                displayBackupStatus('Nenhum dado para fazer backup. Carregue o histórico primeiro.', 'bg-yellow-500 text-white');
+                return;
+            }
+
+            // Ordenar do mais antigo para o mais novo para nome do arquivo
+            const sortedData = [...currentHistoryData].sort((a, b) => new Date(a.dataConferencia) - new Date(b.dataConferencia));
+            
+            const firstConference = sortedData[0];
+            const lastConference = sortedData[sortedData.length - 1];
+
+            const formatarData = (isoString) => {
+                const date = new Date(isoString);
+                // Formato dd-mm-yyyy
+                return date.toLocaleDateString('pt-BR').replace(/\//g, '-'); 
+            };
+            
+            const firstDateStr = formatarData(firstConference.dataConferencia);
+            const lastDateStr = formatarData(lastConference.dataConferencia);
+            
+            const fileName = `backup_conferencias_${firstDateStr}_a_${lastDateStr}.json`;
+
+            const dataStr = JSON.stringify(currentHistoryData, null, 2);
+            const blob = new Blob([dataStr], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = fileName;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            
+            displayBackupStatus(`Backup de ${currentHistoryData.length} conferências baixado como: ${fileName}`, 'bg-green-600 text-white');
+        }
+
+        /**
+         * Lida com a seleção do arquivo JSON e inicia a restauração.
+         */
+        window.handleRestoreFile = function(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            if (file.type !== 'application/json') {
+                displayBackupStatus('Arquivo inválido. Por favor, selecione um arquivo JSON.', 'bg-red-500 text-white');
+                restoreFileInput.value = ''; 
+                return;
+            }
+
+            const reader = new FileReader();
+            reader.onload = async (e) => {
+                try {
+                    const data = JSON.parse(e.target.result);
+                    // Verifica se é um array e se cada item possui as propriedades básicas de conferência
+                    if (Array.isArray(data) && data.every(item => item.distrito && item.resumo)) {
+                        await restoreConferences(data);
+                    } else {
+                        displayBackupStatus('O arquivo JSON não parece conter dados de conferência válidos.', 'bg-red-500 text-white');
+                    }
+                } catch (error) {
+                    console.error('Erro ao ler ou restaurar o arquivo:', error);
+                    displayBackupStatus('Erro ao processar o arquivo. Certifique-se de que é um JSON válido.', 'bg-red-500 text-white');
+                } finally {
+                    restoreFileInput.value = ''; // Reseta o input
+                }
+            };
+            reader.readAsText(file);
+        }
+
+        /**
+         * Restaura as conferências de um array de dados para o Firestore.
+         */
+        async function restoreConferences(data) {
+            if (!db) {
+                displayBackupStatus('Erro: Banco de dados não inicializado.', 'bg-red-500 text-white');
+                return;
+            }
+
+            displayBackupStatus(`Iniciando restauração de ${data.length} conferências... Não feche esta janela.`, 'bg-indigo-500 text-white');
+            
+            const conferencesCol = collection(db, `/artifacts/${appId}/public/data/conferences`);
+            let restoredCount = 0;
+            let failedCount = 0;
+            const batchSize = 10; 
+
+            try {
+                for (let i = 0; i < data.length; i += batchSize) {
+                    const batch = data.slice(i, i + batchSize);
+                    const promises = batch.map(item => {
+                        // Remove o ID do documento, se existir, para que o Firestore gere um novo
+                        const { id, ...rest } = item; 
+                        
+                        const restoredItem = {
+                            ...rest,
+                            userId: rest.userId || userId, // Usa o userId do arquivo ou o atual
+                            dataConferencia: rest.dataConferencia || new Date().toISOString() // Garante data
+                        };
+
+                        return addDoc(conferencesCol, restoredItem)
+                            .then(() => restoredCount++)
+                            .catch((e) => {
+                                console.error(`Falha ao restaurar conferência ${item.distrito || 'N/A'}:`, e);
+                                failedCount++;
+                            });
+                    });
+                    await Promise.all(promises);
+                    displayBackupStatus(`Restaurando... ${restoredCount} de ${data.length} concluídos.`, 'bg-indigo-500 text-white');
+                }
+
+                displayBackupStatus(`Restauração CONCLUÍDA! ${restoredCount} conferências restauradas. ${failedCount} falhas. Recarregando histórico...`, 'bg-green-600 text-white');
+                
+                // Recarrega o histórico para mostrar os novos dados
+                // Pequeno atraso para dar tempo de atualizar o Firestore
+                setTimeout(loadHistory, 1500); 
+
+            } catch (error) {
+                console.error('Erro geral durante a restauração:', error);
+                displayBackupStatus(`ERRO GRAVE: Falha na restauração. ${restoredCount} itens restaurados antes da falha.`, 'bg-red-700 text-white');
+            }
+        }
+
+
+        /**
+         * Renderiza a lista de códigos na Coluna 2.
+         */
+        function renderCodeList() {
+            processedList.innerHTML = '';
+            
+            if (trackingCodes.length === 0) {
+                processedList.innerHTML = '<li class="text-gray-400 italic">Nenhum código de rastreamento válido encontrado.</li>';
+                return;
+            }
+
+            trackingCodes.forEach(item => {
+                const li = document.createElement('li');
+                li.id = `code-${item.code}`;
+                li.classList.add('p-1', 'pl-2', 'my-1', 'rounded-sm', 'font-mono', 'transition-all', 'duration-300', 'border-l-4');
+
+                if (item.checked) {
+                    li.classList.add('bg-green-100', 'text-gray-600', 'line-through', 'border-green-500');
+                    li.innerHTML = `<span class="font-bold">${item.code}</span> <span class="text-xs ml-2 text-green-700 break-words">(${item.details.substring(0, 30)}... OK)</span>`;
+                } else {
+                    li.classList.add('bg-white', 'hover:bg-blue-50', 'text-gray-800', 'border-gray-300');
+                    li.innerHTML = `<span class="font-bold">${item.code}</span> <span class="text-xs ml-2 text-gray-500 break-words">${item.details.substring(0, 30)}...</span>`;
+                }
+                processedList.appendChild(li);
+            });
+        }
+
+        /**
+         * Renderiza as listas de Faltantes (com detalhes) e Sobra (apenas código).
+         */
+        function renderResultLists() {
+            const missing = trackingCodes.filter(item => !item.checked);
+            missingList.innerHTML = '';
+            if (missing.length === 0) {
+                missingList.innerHTML = '<li class="text-gray-600 italic">Nenhum item faltante.</li>';
+            } else {
+                missing.forEach(item => {
+                    const li = document.createElement('li');
+                    li.classList.add('p-1', 'pl-2', 'my-1', 'rounded-sm', 'bg-yellow-100', 'border-l-4', 'border-yellow-500', 'text-yellow-900', 'text-xs');
+                    li.innerHTML = `
+                        <span class="font-bold text-sm">${item.code}</span>
+                        <br class="md:hidden">
+                        <span class="text-yellow-800 break-words">${item.details}</span>
+                    `;
+                    missingList.appendChild(li);
+                });
+            }
+
+            spuriousList.innerHTML = '';
+            if (spuriousCodes.length === 0) {
+                spuriousList.innerHTML = '<li class="text-gray-600 italic">Nenhum código lido que não estava na lista.</li>';
+            } else {
+                spuriousCodes.forEach(code => {
+                    const li = document.createElement('li');
+                    li.classList.add('p-1', 'pl-2', 'my-1', 'rounded-sm', 'bg-red-100', 'border-l-4', 'border-red-500', 'text-red-900', 'font-bold');
+                    li.textContent = code;
+                    spuriousList.appendChild(li);
+                });
+            }
+        }
+
+        /**
+         * Atualiza os valores do painel de métricas.
+         */
+        function updateMetrics() {
+            const total = trackingCodes.length;
+            const checked = trackingCodes.filter(item => item.checked).length;
+            const missing = total - checked;
+            const spurious = spuriousCodes.length;
+
+            metricTotal.textContent = total;
+            metricChecked.textContent = checked;
+            metricMissing.textContent = missing;
+            metricSpurious.textContent = spurious;
+
+            if (total > 0 && missing === 0) {
+                 displayStatus('SUCESSO! Todos os objetos foram conferidos.', 'bg-green-700 text-white shadow-lg');
+            }
+        }
+
+
+        /**
+         * 2. Lógica de Conferência (Scanner).
+         */
+        scannerInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault(); 
+                performCheck(scannerInput.value);
+            }
+        });
+
+        // Tenta manter o foco no scanner, exceto se estiver digitando em outros campos
+        window.addEventListener('blur', () => {
+             if (document.activeElement.id !== 'pasteArea' && document.activeElement.id !== 'distritoInput' && document.activeElement.tagName !== 'BODY' && confirmationModal.classList.contains('invisible') && historyView.classList.contains('hidden')) {
+                scannerInput.focus();
+             }
+        });
+
+        window.addEventListener('focus', () => {
+             if (document.activeElement.id !== 'pasteArea' && document.activeElement.id !== 'distritoInput' && confirmationModal.classList.contains('invisible') && historyView.classList.contains('hidden')) {
+                scannerInput.focus();
+            }
+        });
+
+        /**
+         * Executa a lógica de verificação do código lido.
+         */
+        function performCheck(scannedCode) {
+            const code = scannedCode.trim().toUpperCase();
+
+            scannerInput.value = '';
+            setTimeout(() => scannerInput.focus(), 1); 
+
+            if (!code) {
+                displayStatus('Nenhum código lido.', 'bg-yellow-100 text-yellow-800');
+                return;
+            }
+
+            const codeIndex = trackingCodes.findIndex(item => item.code === code);
+
+            if (codeIndex > -1) {
+                // Objeto Encontrado na Lista
+                if (trackingCodes[codeIndex].checked) {
+                    displayStatus('OBJETO JÁ CONFERIDO!', 'bg-yellow-500 text-white shadow-lg');
+                } else {
+                    trackingCodes[codeIndex].checked = true;
+                    displayStatus('OBJETO ENCONTRADO!', 'bg-green-500 text-white shadow-lg');
+
+                    renderCodeList();
+                    renderResultLists();
+                    updateMetrics();
+                    toggleSaveButton();
+                    
+                    const markedLi = $(`code-${code}`);
+                    if (markedLi) {
+                        markedLi.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    }
+                }
+            } else {
+                // Objeto NÃO Encontrado na Lista (Sobra)
+                displayStatus('OBJETO NÃO ENCONTRADO NA LISTA!', 'bg-red-500 text-white shadow-lg');
+                
+                if (code.match(trackingRegex) && !spuriousCodes.includes(code)) {
+                    spuriousCodes.push(code);
+                    renderResultLists();
+                    updateMetrics();
+                    toggleSaveButton();
+                }
+            }
+        }
+
+        /**
+         * Exibe a mensagem de status e programa para limpar.
+         */
+        function displayStatus(message, classes) {
+            statusMessageContainer.className = 'mt-4 p-3 rounded-lg text-center font-bold transition-all duration-300 transform scale-100 min-h-[50px] flex items-center justify-center';
+            statusMessageContainer.classList.add(...classes.split(' '));
+            statusMessageContainer.innerHTML = message;
+
+            clearTimeout(window.statusTimeout);
+            window.statusTimeout = setTimeout(setInitialStatus, 3000);
+        }
+
+        /**
+         * Define o status inicial/de espera.
+         */
+        function setInitialStatus() {
+            statusMessageContainer.className = 'mt-4 p-3 rounded-lg text-center font-bold transition-all duration-300 transform scale-100 min-h-[50px] flex items-center justify-center';
+            statusMessageContainer.innerHTML = '<span class="text-gray-500 text-sm">Aguardando leitura...</span>';
+            scannerInput.focus();
+        }
+        
+        /**
+         * Limpa todos os dados e recomeça.
+         */
+        window.resetApp = function() {
+            trackingCodes = [];
+            spuriousCodes = [];
+            pasteArea.value = '';
+            distritoInput.value = ''; // Limpa o distrito
+            // Limpa os campos do modal, caso o modal não tenha sido usado
+            conferenteInputModal.value = '';
+            responsavelInputModal.value = '';
+            renderCodeList();
+            renderResultLists();
+            updateMetrics();
+            setInitialStatus();
+            toggleSaveButton(); // Desabilita o botão de salvar
+            hideModal(); // Garante que o modal esteja escondido
+            displayStatus('Sistema Reiniciado.', 'bg-gray-200 text-gray-700');
+        }
+
+        // Inicialização principal
+        window.onload = async () => {
+             await initializeFirebase();
+             // Garante que a visualização de histórico comece oculta
+             historyView.classList.add('hidden'); 
+             mainAppView.classList.remove('hidden');
+
+             scannerInput.focus();
+             setInitialStatus();
+             updateMetrics();
+             renderResultLists();
+             toggleSaveButton();
+        }
+
+    </script>
+</body>
+</html>
